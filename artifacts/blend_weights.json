@@ -1,0 +1,5 @@
+{
+  "ft_distilroberta": 0.3,
+  "emb_svc": 0.2,
+  "tfidf_svc": 0.5
+}
