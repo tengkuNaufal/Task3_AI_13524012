@@ -205,6 +205,3 @@ python src/build_docx.py
 It lays out the cover page, the three headings with their kode soal, and all 22
 sub-questions, ready for the answers to be typed in and exported to PDF.
 
-## Bonus
-
-**Video presentation:** _<add YouTube link if the bonus is done>_
