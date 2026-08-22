@@ -171,7 +171,7 @@ Reproduce the comparison with
 
 ## Saved model
 
-**Google Drive:** _<add link — upload the `models/` folder>_
+**Google Drive:** https://drive.google.com/drive/folders/14AVltLygTeoGuYzCSWWED7emsasOIS_e?usp=drive_link
 
 Contains:
 
