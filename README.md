@@ -1,207 +1,225 @@
 # Task3_AI_13524012 — DereDetector
 
-Multimodal classification of anime characters into three *dere* archetypes
-(`deredere`, `kuudere`, `tsundere`) from a **personality description** and a
-**portrait**, for the Kaggle competition *DereDetector* (Task #3, Seleksi
-Laboratorium Intelegensi Buatan).
+Klasifikasi multimodal karakter anime ke dalam tiga arketipe *dere*
+(`deredere`, `kuudere`, `tsundere`) berdasarkan **deskripsi kepribadian** dan **potret karakter**, untuk kompetisi Kaggle *DereDetector* (Task #3, Seleksi Laboratorium Intelegensi Buatan).
 
-Everything in the prediction path is **discriminative** — RoBERTa-family encoders,
-CLIP's image tower used as a feature extractor, CNNs, SVMs, logistic regression.
-No generative LLM or VLM is used anywhere, and no external data is used.
+Seluruh proses prediksi bersifat **diskriminatif** — menggunakan encoder keluarga RoBERTa, *image tower* CLIP sebagai ekstraktor fitur, CNN, SVM, dan regresi logistik. Tidak ada LLM atau VLM generatif yang digunakan di mana pun, dan tidak menggunakan data eksternal.
 
 ---
 
-## Results
+## Hasil
 
-All numbers are out-of-fold on one fixed stratified 5-fold split
-(`SEED = 42`, generated once in `src/data.py` and shared by every pipeline).
+Seluruh angka merupakan hasil *out-of-fold* (OOF) pada satu pembagian *stratified 5-fold* yang tetap (`SEED = 42`), dibuat sekali di `src/data.py` dan digunakan bersama oleh seluruh pipeline.
 
-| pipeline | modality | family | OOF accuracy | macro F1 |
-|---|---|---|---|---|
-| **final blend** (fine-tune + embeddings + TF-IDF) | text | late fusion | **0.6987** | **0.7008** |
-| DistilRoBERTa fine-tuned | text | transformer (fine-tuned) | 0.6846 | 0.6868 |
-| bge + e5 embeddings → SVC-RBF | text | transformer (frozen) | 0.6563 | 0.6560 |
-| early fusion: bge + e5 + CLIP → SVC-RBF | text+image | transformer (frozen) | 0.6464 | 0.6484 |
-| TF-IDF word+char → LinearSVC | text | no transformer | 0.6110 | 0.6118 |
-| CLIP ViT-B/32 → LogReg | image | transformer (frozen) | 0.5035 | 0.5059 |
-| ConvNeXt-Tiny (ImageNet) → LogReg | image | no transformer | 0.4314 | 0.4298 |
+| Pipeline                                           | Modalitas     | Keluarga Model             | Akurasi OOF |   Macro F1 |
+| -------------------------------------------------- | ------------- | -------------------------- | ----------: | ---------: |
+| **final blend** (*fine-tune* + embedding + TF-IDF) | teks          | *late fusion*              |  **0.6987** | **0.7008** |
+| DistilRoBERTa *fine-tuned*                         | teks          | transformer (*fine-tuned*) |      0.6846 |     0.6868 |
+| bge + e5 embeddings → SVC-RBF                      | teks          | transformer (*frozen*)     |      0.6563 |     0.6560 |
+| *early fusion*: bge + e5 + CLIP → SVC-RBF          | teks + gambar | transformer (*frozen*)     |      0.6464 |     0.6484 |
+| TF-IDF word + char → LinearSVC                     | teks          | tanpa transformer          |      0.6110 |     0.6118 |
+| CLIP ViT-B/32 → LogReg                             | gambar        | transformer (*frozen*)     |      0.5035 |     0.5059 |
+| ConvNeXt-Tiny (ImageNet) → LogReg                  | gambar        | tanpa transformer          |      0.4314 |     0.4298 |
 
-Baselines: majority class **0.3904**, uniform random **0.3333**.
+Baseline:
 
-The blend row is the *honest* figure — its weights are re-searched inside each fold, so
-they never see the rows they are scored on. Blending all five pipelines instead scores
-0.7044 with weights fitted on the full OOF but only **0.6860** under per-fold selection:
-the image pipelines' apparent contribution does not survive honest evaluation, so the
-final model is the three text pipelines. Section 6.4 of the notebook has the full subset
-study; the image pipelines remain in the repository, measured and documented.
+* Kelas mayoritas: **0.3904**
+* Random seragam: **0.3333**
 
-## Round 2: what was tried after the first leaderboard score, and rejected
+Baris **blend** merupakan angka yang paling valid (*honest*). Bobot dicari ulang di dalam setiap *fold*, sehingga model tidak pernah melihat baris yang digunakan untuk evaluasi.
 
-Public leaderboard: **0.67663** (rank 16) for the three-way text blend, against a 0.6987
-honest OOF estimate — a gap of about one standard error on 302 test rows.
+Sebagai perbandingan, melakukan *blending* terhadap kelima pipeline menghasilkan skor **0.7044** jika bobot dicari menggunakan seluruh OOF. Namun, ketika menggunakan pemilihan bobot per-*fold* yang lebih valid, skornya hanya **0.6860**. Artinya, kontribusi pipeline berbasis gambar yang terlihat pada evaluasi optimistis tidak bertahan pada evaluasi yang jujur.
 
-Six further ideas were tested. **None survived honest evaluation, so `submission.csv` is
-unchanged.** Recorded here because the negative results are the useful part:
+Karena itu, model final menggunakan **tiga pipeline berbasis teks**. Pipeline gambar tetap disimpan di repository, diukur, dan didokumentasikan.
 
-| attempt | honest OOF | verdict |
-|---|---|---|
-| incumbent: fine-tune + embeddings + TF-IDF | **0.6987** | kept — optimistic = honest, identical weights in all 5 folds |
-| finer weight grid (step 0.05) | 0.6902 | rejected — looks better optimistically (0.7001), worse honestly |
-| prior correction (EM to the train prior) | 0.7001 | no change; the blend already matches the prior |
-| hard class-count matching | 0.6761 | rejected |
-| per-class bias / temperature search | 0.6874 | rejected |
-| greedy forward selection over 9 components | 0.7016 | rejected — +0.29 pt is far inside noise, and the optimistic-honest gap widened from 0 to 1 pt |
-| second fine-tuning seed, averaged | 0.6846 | rejected — seed 7 scored 0.6676 on its own and dragged the average down |
-| second seed as a separate blend component | 0.6860 | rejected — the weight search assigned it **0.0** |
+Bagian 6.4 pada notebook berisi studi subset secara lengkap.
 
-The pattern is consistent: every configuration that beat the incumbent on the optimistic
-number lost to it on the honest one. The incumbent remains the only configuration whose
-per-fold weight searches all agree, which is why it is still the shipped model.
+---
 
-What would plausibly help, given more than a CPU and a few hours: a stronger backbone
-(`deberta-v3-base` or `roberta-base`) fine-tuned end to end. Fine-tuning was the single
-largest effect measured, and it is the one lever that was left unexplored purely for lack
-of compute.
+## Putaran 2: eksperimen setelah skor leaderboard pertama dan alasan ditolak
 
-## Repository layout
+Leaderboard publik: **0.67663** (peringkat 16) untuk *three-way text blend*, dibandingkan dengan estimasi OOF *honest* sebesar **0.6987** — selisih sekitar satu *standard error* pada 302 data uji.
 
-```
+Enam ide tambahan diuji. **Tidak ada yang lolos evaluasi *honest*, sehingga `submission.csv` tidak berubah.** Hasil negatif ini tetap dicatat karena memberikan informasi penting:
+
+| Percobaan                                                | OOF *honest* | Keputusan                                                                                                                |
+| -------------------------------------------------------- | -----------: | ------------------------------------------------------------------------------------------------------------------------ |
+| *incumbent*: fine-tune + embeddings + TF-IDF             |   **0.6987** | dipertahankan — skor optimistis = skor *honest*, bobot identik pada seluruh 5 *fold*                                     |
+| *weight grid* lebih halus (langkah 0.05)                 |       0.6902 | ditolak — terlihat lebih baik secara optimistis (0.7001), tetapi lebih buruk secara *honest*                             |
+| Koreksi prior (EM terhadap *train prior*)                |       0.7001 | tidak ada perubahan; blend sudah sesuai dengan prior                                                                     |
+| *Hard class-count matching*                              |       0.6761 | ditolak                                                                                                                  |
+| Pencarian *per-class bias / temperature*                 |       0.6874 | ditolak                                                                                                                  |
+| *Greedy forward selection* terhadap 9 komponen           |       0.7016 | ditolak — peningkatan 0.29 poin jauh berada dalam batas noise, dan gap optimistis-*honest* melebar dari 0 menjadi 1 poin |
+| *Fine-tuning* dengan seed kedua, kemudian dirata-ratakan |       0.6846 | ditolak — seed 7 hanya mendapat 0.6676 secara individual dan menurunkan hasil rata-rata                                  |
+| Seed kedua sebagai komponen *blend* terpisah             |       0.6860 | ditolak — pencarian bobot memberikan bobot **0.0**                                                                       |
+
+Polanya konsisten: setiap konfigurasi yang mengungguli model awal pada angka optimistis justru kalah pada evaluasi *honest*.
+
+Model *incumbent* tetap menjadi satu-satunya konfigurasi yang seluruh pencarian bobot per-*fold*-nya memberikan hasil yang konsisten. Karena itu, model tersebut tetap digunakan sebagai model yang dikirimkan (*shipped model*).
+
+### Apa yang kemungkinan besar dapat meningkatkan performa?
+
+Jika tersedia lebih dari CPU dan waktu beberapa jam, pendekatan yang paling masuk akal adalah menggunakan *backbone* yang lebih kuat seperti:
+
+* `deberta-v3-base`
+* `roberta-base`
+
+keduanya di-*fine-tune* secara *end-to-end*.
+
+*Fine-tuning* merupakan faktor dengan pengaruh terbesar yang berhasil diukur. Ini juga menjadi satu-satunya pendekatan utama yang belum dieksplorasi karena keterbatasan komputasi.
+
+---
+
+## Struktur Repository
+
+```text
 Task3_AI_13524012/
 ├── src/
-│   ├── data.py              # loading + the single shared CV split
-│   ├── cv.py                # out-of-fold evaluation helper
-│   ├── text_clean.py        # text normalisation, name anonymisation
-│   ├── text_embed.py        # frozen sentence-encoder embeddings (bge, e5, ...)
-│   ├── image_features.py    # alpha compositing, CNN + CLIP image embeddings
-│   ├── finetune.py          # 5-fold end-to-end fine-tuning of an encoder
-│   ├── components.py        # every pipeline -> OOF + test probabilities
-│   ├── blend.py             # weighted geometric blending + nested weight search
-│   ├── fit_blend.py         # searches and persists the blend weights
+│   ├── data.py              # pemuatan data + satu pembagian CV bersama
+│   ├── cv.py                # helper evaluasi out-of-fold
+│   ├── text_clean.py        # normalisasi teks, anonimisasi nama
+│   ├── text_embed.py        # embedding sentence-encoder yang frozen (bge, e5, ...)
+│   ├── image_features.py    # alpha compositing, CNN + embedding gambar CLIP
+│   ├── finetune.py          # fine-tuning encoder end-to-end dengan 5-fold
+│   ├── components.py        # setiap pipeline -> probabilitas OOF + test
+│   ├── blend.py             # geometric blending berbobot + nested weight search
+│   ├── fit_blend.py         # mencari dan menyimpan bobot blend
 │   ├── explain.py           # lexical weights, sentence occlusion, Grad-CAM, CLIP probe
-│   ├── train_final.py       # refit everything on 100% of train -> models/
-│   ├── predict.py           # inference CLI
-│   ├── build_notebook.py    # assembles notebooks/dere.ipynb from notebooks/_source*.py
-│   ├── build_docx.py        # generates the docs/ answer document skeleton
-│   └── exp_*.py             # the sweeps quoted in the notebook
+│   ├── train_final.py       # melatih ulang seluruh komponen pada 100% data train -> models/
+│   ├── predict.py           # CLI untuk inference
+│   ├── build_notebook.py    # menyusun notebooks/dere.ipynb dari notebooks/_source*.py
+│   ├── build_docx.py        # membuat kerangka dokumen jawaban
+│   └── exp_*.py             # eksperimen yang dikutip di notebook
 ├── notebooks/
-│   ├── dere.ipynb           # the notebook (generated, with outputs)
-│   └── _source*.py          # its source, in `# %%` cell format
+│   ├── dere.ipynb           # notebook (dihasilkan dengan output)
+│   └── _source*.py          # sumber notebook dalam format sel `# %%`
 ├── docs/
-│   ├── Task3_AI_13524012.docx  # written answers, editable source
-│   └── Task3_AI_13524012.pdf   # the same, exported for submission
-├── realworld/               # the two real-world test cases from the brief
-├── artifacts/               # cached features, OOF probabilities, blend weights
+│   ├── Task3_AI_13524012.docx  # jawaban tertulis, sumber yang dapat diedit
+│   └── Task3_AI_13524012.pdf   # versi PDF untuk pengumpulan
+├── realworld/               # dua kasus uji dunia nyata dari brief
+├── artifacts/               # fitur cache, probabilitas OOF, bobot blend
 ├── requirements.txt
-└── submission.csv           # the Kaggle submission
+└── submission.csv           # submission Kaggle
 ```
 
-## Setup
+---
+
+## Instalasi
 
 ```bash
 pip install -r requirements.txt
 ```
 
-The two image folders (`train/`, `test/`, about 30 MB and 1009 portraits) are **not
-tracked in git** — download them from the competition's data tab and unpack them next to
-`train.csv` and `test.csv` before rebuilding anything. The CSVs themselves are tracked, so
-the text-only pipelines run without them.
+Dua folder gambar (`train/`, `test/`, sekitar 30 MB dan berisi 1009 potret) **tidak disimpan di Git**. Unduh keduanya dari bagian data kompetisi dan ekstrak di samping `train.csv` dan `test.csv` sebelum melakukan *rebuild*.
 
-CPU-only is fine — that is what this was developed on. A full rebuild takes roughly
-two hours, dominated by the 5-fold fine-tune.
+File CSV sendiri disimpan di repository, sehingga pipeline yang hanya menggunakan teks dapat dijalankan tanpa data gambar.
 
-## Reproducing
+Komputer berbasis CPU saja sudah cukup karena sistem ini memang dikembangkan menggunakan CPU.
+
+*Full rebuild* membutuhkan waktu sekitar **dua jam**, dengan waktu terbesar digunakan untuk proses *fine-tuning* 5-fold.
+
+---
+
+## Reproduksi
 
 ```bash
-# 1. frozen features (CNN, CLIP, sentence encoders) -> artifacts/
+# 1. Fitur frozen (CNN, CLIP, sentence encoder) -> artifacts/
 python src/build_image_feats.py
 python src/build_clip.py
 python src/build_text_embeds.py bge e5base
 
-# 2. 5-fold fine-tune -> artifacts/oof_ft_distilroberta.npy   (~80 min on CPU)
+# 2. Fine-tuning 5-fold -> artifacts/oof_ft_distilroberta.npy
+#    (~80 menit menggunakan CPU)
 python src/finetune.py --model distilroberta-base --tag ft_distilroberta
 
-# 3. component OOF probabilities, then the blend weights
+# 3. Probabilitas OOF setiap komponen, kemudian bobot blend
 python src/components.py
 python src/fit_blend.py
 
-# 4. refit every component on 100% of train and save -> models/
+# 4. Melatih ulang setiap komponen menggunakan 100% data train
+#    dan menyimpannya -> models/
 python src/train_final.py
 
-# 5. rebuild + re-execute the notebook
+# 5. Rebuild + menjalankan ulang notebook
 python src/build_notebook.py
 jupyter nbconvert --to notebook --execute notebooks/dere.ipynb --inplace
 ```
 
-## Inference with the saved model
+---
 
-The trained model lives in `models/` (download link below). Once it is in place:
+## Inference dengan Model yang Telah Disimpan
+
+Model terlatih berada di folder `models/`.
+
+Setelah model tersedia:
 
 ```bash
-# whole Kaggle test set -> submission.csv
+# seluruh data test Kaggle -> submission.csv
 python src/predict.py --csv test.csv --image-dir test --out submission.csv
 
-# a single person
+# satu karakter
 python src/predict.py --text-file realworld/aldoy_en.txt --image realworld/aldoy.jpg
 ```
 
-or from Python:
+Atau melalui Python:
 
 ```python
 from src.predict import DereDetector
 
 det = DereDetector()
-labels, proba = det.predict(["He rarely smiles and answers in single words."],
-                            ["portrait.jpg"])          # image is optional
+
+labels, proba = det.predict(
+    ["He rarely smiles and answers in single words."],
+    ["portrait.jpg"]
+)  # gambar bersifat opsional
+
 print(labels[0], proba[0])
 ```
 
-`predict.py` drops any component whose input is missing and renormalises the
-remaining blend weights, so a row with no usable portrait still gets a text-only
-prediction rather than an error.
+`predict.py` akan menghapus komponen yang inputnya tidak tersedia dan menormalisasi ulang bobot *blend* yang tersisa. Dengan demikian, data yang tidak memiliki potret yang dapat digunakan tetap memperoleh prediksi berbasis teks, bukan menghasilkan error.
 
-Two inference paths exist and they agree on **94.4%** of the test rows:
+Terdapat dua jalur inference dan keduanya memberikan hasil yang sama pada **94.4% data test**:
 
-* `submission.csv` averages the five fold-models' test probabilities — the standard,
-  slightly more robust choice, and what is submitted;
-* `predict.py` uses the single set of components refit on 100% of the training data —
-  the path a deployment would take.
+1. `submission.csv` merata-ratakan probabilitas test dari lima model *fold*. Ini merupakan pilihan standar yang sedikit lebih robust dan merupakan hasil yang dikirimkan ke Kaggle.
+2. `predict.py` menggunakan satu set komponen yang dilatih ulang menggunakan **100% data training**. Jalur ini lebih merepresentasikan cara sistem akan digunakan ketika di-*deploy*.
 
-Reproduce the comparison with
-`python src/predict.py --csv test.csv --image-dir test --out artifacts/submission_from_saved_model.csv`.
-
-## Saved model
-
-**Google Drive:** https://drive.google.com/drive/folders/14AVltLygTeoGuYzCSWWED7emsasOIS_e?usp=drive_link
-
-Contains:
-
-| file | what it is |
-|---|---|
-| `ft_distilroberta_full/` | DistilRoBERTa fine-tuned on 100% of train (HF format) |
-| `emb_svc.joblib` | SVC-RBF head over concatenated bge + e5 embeddings |
-| `tfidf_svc.joblib` | calibrated LinearSVC over word + char TF-IDF |
-| `clip_lr.joblib` | logistic regression over CLIP ViT-B/32 image embeddings |
-| `cnn_lr.joblib` | logistic regression over ConvNeXt-Tiny image embeddings |
-| `blend_weights.json` | the blend weights, searched on out-of-fold probabilities |
-
-The frozen backbones (`bge-base-en-v1.5`, `e5-base-v2`, `CLIP ViT-B/32`,
-`ConvNeXt-Tiny`) are public pretrained checkpoints and are downloaded on first use,
-so they are not duplicated in the archive.
-
-## Written answers (Skyfall / Vesper / Spectre)
-
-`docs/Task3_AI_13524012.pdf` holds the three written sections of the brief — *Persepsi
-terhadap Machine Learning* (Skyfall), *Machine Learning di Dunia Nyata* (Vesper), and
-*Pengembangan Diri dan Tanggung Jawab* (Spectre). They are personal reflections written by
-hand, as the brief requires; this repository covers the *Arsitektur dan Pipeline
-Multimodal* section.
-
-The editable source is `docs/Task3_AI_13524012.docx`, regenerated with:
+Perbandingan dapat direproduksi menggunakan:
 
 ```bash
-python src/build_docx.py
+python src/predict.py \
+    --csv test.csv \
+    --image-dir test \
+    --out artifacts/submission_from_saved_model.csv
 ```
 
-It lays out the cover page, the three headings with their kode soal, and all 22
-sub-questions, ready for the answers to be typed in and exported to PDF.
+---
+
+## Model yang Disimpan
+
+**Google Drive:** [https://drive.google.com/drive/folders/14AVltLygTeoGuYzCSWWED7emsasOIS_e?usp=drive_link](https://drive.google.com/drive/folders/14AVltLygTeoGuYzCSWWED7emsasOIS_e?usp=drive_link)
+
+Berisi:
+
+| File                     | Keterangan                                                                |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `ft_distilroberta_full/` | DistilRoBERTa yang di-*fine-tune* menggunakan 100% data train (format HF) |
+| `emb_svc.joblib`         | Head SVC-RBF di atas gabungan embedding bge + e5                          |
+| `tfidf_svc.joblib`       | LinearSVC terkalibrasi menggunakan TF-IDF word + char                     |
+| `clip_lr.joblib`         | Regresi logistik menggunakan embedding gambar CLIP ViT-B/32               |
+| `cnn_lr.joblib`          | Regresi logistik menggunakan embedding gambar ConvNeXt-Tiny               |
+| `blend_weights.json`     | Bobot *blend* yang dicari berdasarkan probabilitas out-of-fold            |
+
+*Backbone* yang bersifat *frozen* (`bge-base-en-v1.5`, `e5-base-v2`, `CLIP ViT-B/32`, dan `ConvNeXt-Tiny`) merupakan *checkpoint* pretrained publik dan akan diunduh saat pertama kali digunakan, sehingga tidak digandakan di dalam arsip.
+
+---
+
+## Jawaban Tertulis (Skyfall / Vesper / Spectre)
+
+`docs/Task3_AI_13524012.pdf` berisi tiga bagian jawaban tertulis dari *brief*:
+
+* **Persepsi terhadap Machine Learning (Skyfall)**
+* **Machine Learning di Dunia Nyata (Vesper)**
+* **Pengembangan Diri dan Tanggung Jawab (Spectre)**
+
+Jawaban tersebut merupakan refleksi pribadi yang ditulis secara manual sesuai dengan ketentuan *brief*. Repository ini berfokus pada bagian **Arsitektur dan Pipeline Multimodal**.
 
