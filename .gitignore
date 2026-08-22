@@ -1,0 +1,9 @@
+artifacts/*.npy
+artifacts/folds/
+artifacts/log_*.txt
+artifacts/*.csv
+models/
+__pycache__/
+.ipynb_checkpoints/
+test
+train
